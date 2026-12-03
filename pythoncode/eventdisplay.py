@@ -176,7 +176,7 @@ def LoopPlane(f, records, cmap, plane, trigger, crp_size=3072):
 
 
 def main():
-    f, records, cmap = setup("/home/xashraff/ProtoDUNE/fddaq-v5.5.0-a9-1/DataFiles/np02vd_raw_run045097_0014_df-s02-d0_dw_0_20260818T105201.hdf5.copied")
+    f, records, cmap = setup("/unix/dune/asztuc/data/np02vd_raw_run045097_0014_df-s02-d0_dw_0_20260818T105201.hdf5.copied")
     #scatter(vals)
     #hist(vals)
     #noisy, dead = noisy_and_dead(vals, 2, 100)

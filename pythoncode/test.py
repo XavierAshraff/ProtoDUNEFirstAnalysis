@@ -6,7 +6,7 @@ import daqdataformats # Have to import otherwise f.get_frag(wib_path[0]) doesn't
 import fddetdataformats as fdd
 from detchannelmaps import make_tpc_map
 
-f = HDF5RawDataFile("/home/xashraff/ProtoDUNE/fddaq-v5.5.0-a9-1/DataFiles/np02vd_raw_run045097_0014_df-s02-d0_dw_0_20260818T105201.hdf5.copied")
+f = HDF5RawDataFile("/unix/dune/asztuc/data/np02vd_raw_run045097_0014_df-s02-d0_dw_0_20260818T105201.hdf5.copied")
 records = f.get_all_record_ids()                                 # number of events, how many times the trigger goes off
 paths = f.get_fragment_dataset_paths(records[0])                 # How many fragments in the first record, one frag per WIB stream
 wib_paths = [p for p in paths if "WIBEth" in p]                  # Gets WIBEth paths
