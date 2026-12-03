@@ -8,9 +8,9 @@ In order to run this code on the HEP cluster at UCL complete the following:
    This creates a work area with a python virtual environment, places for C++ and python code, dbt-workarea-constants.sh tells you what version of the DAQ you are using, and env.sh which sets up the environment variables to allow you to access the right files from cvmfs and .venv.
    Note: There are many version of the fddaq you can use (list them using dbt-create -l), however this one works with the current version of dqmtools.
 
-Run these only once to create the work area. Then once you have done this you need only run these commands:
-cd <name_of_area> && source env.sh
-python -c "import hdf5libs, rawdatautils, detchannelmaps"
+Run these only once to create the work area. Then once you have done this you need only run these commands:\
+cd <name_of_area> && source env.sh\
+python -c "import hdf5libs, rawdatautils, detchannelmaps"\
 whenever you enter a new terminal.
 
 
