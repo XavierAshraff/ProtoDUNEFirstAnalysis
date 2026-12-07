@@ -177,15 +177,21 @@ def LoopPlane(f, records, cmap, plane, trigger, crp_size=3072):
 
 def main():
     f, records, cmap = setup("/unix/dune/asztuc/data/np02vd_raw_run045097_0014_df-s02-d0_dw_0_20260818T105201.hdf5.copied")
-    #scatter(vals)
-    #hist(vals)
-    #noisy, dead = noisy_and_dead(vals, 2, 100)
-    #print("Noisy:", noisy, "\nDead:", dead)
-    #p, col = lookup[2500]
-    #waveform(f, p, col)
     plane = 0
     CRP = 0
     trigger = 0
+    paths = f.get_fragment_dataset_paths(records[trigger])
+    wib_paths = [p for p in paths if "WIBEth" in p]
+    vals, lookup = stats(f, wib_paths, cmap)
+
+    #scatter(vals) # Make scatter plot of RMSs
+    #hist(vals) # Make histogram of RMSs
+    #noisy, dead = noisy_and_dead(vals, 2, 100) # Find channels that have less than 2 RMS or more than 100
+    #print("Noisy:", noisy, "\nDead:", dead)
+
+    #p, col = lookup[2500]
+    #waveform(f, p, col) # Prints the waveform of the specified channel 
+
     #LoopTriggers(f, records, cmap, plane, CRP, 10) # Loop through the first 10 triggers and make event displays for each
     LoopPlane(f, records, cmap, plane, trigger) # Loops over a plane and makes a plot of all the channels in that plane
 
