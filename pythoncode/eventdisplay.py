@@ -39,7 +39,7 @@ def stats(f, wib_paths, cmap):
     return vals, lookup
 
 # Makes a scatter plot of the rms of each channel
-def scatter(vals):
+def scatter(vals, trigger):
     fig, ax = plt.subplots()
     ch, plane, mean, rms = vals
     sc = ax.scatter(ch, rms, c=plane, s=4)
@@ -47,7 +47,7 @@ def scatter(vals):
     ax.legend(handles, ["Plane 0", "Plane 1", "Plane 2"], title="Plane", markerscale=2)
     ax.set_xlabel("Offline Channel Number")
     ax.set_ylabel("RMS")
-    fig.savefig("scatter.png", dpi=150)
+    fig.savefig(f"Figures/record_{trigger}_scatter.png", dpi=150)
     #print(rms.min(), rms.max())
 
 # Makes a histogram of the rms of all channels in a record
@@ -171,20 +171,20 @@ def LoopPlane(f, records, cmap, plane, trigger, crp_size=3072):
     fig.suptitle(f"Record {rec_label}, Plane {plane}")
 
     os.makedirs("EventDisplays", exist_ok=True)
-    fig.savefig(f"EventDisplays/Record_{rec_label}_Plane_{plane}_AllCRPs.png", dpi=150)
+    fig.savefig(f"EventDisplays/Record_{trigger}_Plane_{plane}_AllCRPs.png", dpi=150)
     plt.close(fig)
 
 
 def main():
     f, records, cmap = setup("/unix/dune/asztuc/data/np02vd_raw_run045097_0014_df-s02-d0_dw_0_20260818T105201.hdf5.copied")
-    plane = 0
+    plane = 2
     CRP = 0
-    trigger = 0
+    trigger = 8
     paths = f.get_fragment_dataset_paths(records[trigger])
     wib_paths = [p for p in paths if "WIBEth" in p]
     vals, lookup = stats(f, wib_paths, cmap)
 
-    #scatter(vals) # Make scatter plot of RMSs
+    scatter(vals, trigger) # Make scatter plot of RMSs
     #hist(vals) # Make histogram of RMSs
     #noisy, dead = noisy_and_dead(vals, 2, 100) # Find channels that have less than 2 RMS or more than 100
     #print("Noisy:", noisy, "\nDead:", dead)
