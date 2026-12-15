@@ -69,7 +69,7 @@ def waveform(f, p, col):
     t_us = np.arange(len(adc)) * 0.512                               # Array of ticks which happen every 0.512 microseconds
     wf = adc[:, col]                                                 # Gets one waveform from one WIB channel
     ax.plot(t_us, wf - np.median(wf))                                # Plot one WIB channel over the course of the trigger
-    fig.savefig("waveform.png", dpi=150)
+    fig.savefig("Figures/waveform.png", dpi=150)
 
 
 # Find the noisy and dead channels in a record

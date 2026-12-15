@@ -5,7 +5,7 @@ from rawdatautils.unpack.wibeth import np_array_adc
 import daqdataformats
 import fddetdataformats as fdd
 from detchannelmaps import make_tpc_map
-í
+
 
 # Read the file and get the WIBEth paths from all records
 def setup(filename):
