@@ -154,4 +154,6 @@ def main():
     fig.savefig("Figures/Mean Ranges/channel_means_over_triggers_split_ranges.png", dpi=150)
     plt.close(fig)
 
-main()
+
+if __name__ == "__main__":
+    main()
