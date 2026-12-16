@@ -1,7 +1,10 @@
-# Plot a heatmap of frequencies in the waveform vs offline channel number and do so for each trigger
+# Plots heatmaps of frequencies in the waveform vs offline channel number:
+#   1. for each trigger
+#   2. averaged over all triggers
+#   3. for each trigger minus the average
 #
 # Usage: python pythoncode/freqPlot.py        -> all triggers
-#        python pythoncode/freqPlot.py 0 3    -> only triggers 0 and 3
+#        python pythoncode/freqPlot.py 0 3    -> 1 and 3 for only triggers 0 and 3 (the average still uses all triggers)
 
 # Imports
 import sys
@@ -9,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.colors import LogNorm
+from matplotlib.colors import LogNorm, SymLogNorm
 from rawdatautils.unpack.wibeth import np_array_adc
 
 from meanADC import setup, WIBEth_paths, channel_info
@@ -49,42 +52,61 @@ def get_trigger_spectra(f, records, cmap, trigger):
         spectra.append(np.abs(np.fft.rfft(adc, axis=0)) * 2 / n_ticks)
 
     freqs = np.fft.rfftfreq(n_ticks, d=TICK_SECONDS) / 1e3 # Converts units to kHz
-    return np.array(channels), freqs, np.concatenate(spectra, axis=1)
+    channels = np.array(channels)
+    amplitudes = np.concatenate(spectra, axis=1) # Join the fragments side by side, shape (frequency, channel)
+
+    # Sort by channel number so that the columns line up between triggers
+    order = np.argsort(channels) # The positions of the columns in order of ascending channel number
+    sorted_amplitudes = amplitudes[:, order]
+    return channels[order], freqs, sorted_amplitudes
 
 
-# Plots and saves the heatmap for one trigger
-def plot_heatmap(records, channels, freqs, amplitudes, trigger):
-    record_number = records[trigger][0] # Each record ID is (record number, sequence number)
+# Gets the mean amplitude over all triggers for every frequency and channel
+def get_average_spectra(f, records, cmap):
+    channels, freqs, total = get_trigger_spectra(f, records, cmap, 0) # We treat trigger 0 as the reference trigger to compare the others to, so we can check if they all have the same number of channels and waveform length.
 
+    # For each trigger (other than 0) call get_trigger_spectra and then add them to the running total
+    for trigger in range(1, len(records)):
+        trigger_channels, trigger_freqs, amplitudes = get_trigger_spectra(f, records, cmap, trigger)
+        if not np.array_equal(trigger_channels, channels) or len(trigger_freqs) != len(freqs):
+            raise ValueError(f"Trigger {trigger} has different channels or waveform length to trigger 0, so they can't be averaged")
+        total += amplitudes
+
+    return channels, freqs, total / len(records)
+
+
+# Sets colour limits to the 1% and 99.9% amplitudes to stop very noisy channels from skewing the colour scheme
+def get_colour_limits(amplitudes):
+    return np.percentile(amplitudes[amplitudes > 0], [1, 99.9])
+
+
+# Draws and saves a heatmap, used by all three types of plot. values has shape (frequency, channel)
+def save_heatmap(channels, freqs, values, norm, colours, label, title, filename):
     # Put each channel at its offline number, channels with no data stay as NaN and are drawn grey
     first, last = channels.min(), channels.max()
     grid = np.full((len(freqs), last - first + 1), np.nan, dtype=np.float32)
-    grid[:, channels - first] = amplitudes
-
-    # Set colour limits to the 1% and 99% amplitudes to stop very noisy channels from skewing the colour scheme
-    vmin, vmax = np.percentile(amplitudes[amplitudes > 0], [1, 99.9])
+    grid[:, channels - first] = values
 
     # Setup the colour map
-    col_map = plt.get_cmap("inferno").copy()
+    col_map = plt.get_cmap(colours).copy()
     col_map.set_bad("lightgrey")
-    col_map.set_under(col_map(0.0))
     half_bin = (freqs[1] - freqs[0]) / 2
 
     # Plot the heatmap
     fig, ax = plt.subplots(figsize=(14, 8), layout="constrained")
     image = ax.imshow(
         np.ma.masked_invalid(grid), origin="lower", aspect="auto", cmap=col_map,
-        norm=LogNorm(vmin=vmin, vmax=vmax),
+        norm=norm,
         extent=(first - 0.5, last + 0.5, freqs[0] - half_bin, freqs[-1] + half_bin),
     )
-    fig.colorbar(image, ax=ax, label="Amplitude (ADC)")
+    fig.colorbar(image, ax=ax, label=label)
     ax.set_xlabel("Offline channel number")
     ax.set_ylabel("Frequency (kHz)")
-    ax.set_title(f"Waveform frequencies per channel. Trigger: {trigger}. Record number: {record_number}")
-    output = OUTPUT_DIR / f"freq_heatmap_trigger_{trigger}.png"
+    ax.set_title(title)
+    output = OUTPUT_DIR / filename
     fig.savefig(output, dpi=150)
     plt.close(fig)
-    return output
+    print(f"Saved {output}")
 
 
 def main():
@@ -94,9 +116,30 @@ def main():
     for trigger in triggers:
         if not 0 <= trigger < len(records):
             sys.exit(f"Trigger {trigger} does not exist, choose from 0 to {len(records) - 1}")
+
+    # Save the heatmap of the average over all triggers
+    channels, freqs, average = get_average_spectra(f, records, cmap)
+    avg_min, avg_max = get_colour_limits(average)
+    save_heatmap(
+        channels, freqs, average,
+        norm=LogNorm(vmin=avg_min, vmax=avg_max), colours="inferno", label="Mean RFFT amplitude (ADC)",
+        title=f"Average waveform frequencies per channel. Averaged across {len(triggers)} records.",
+        filename="freq_heatmap_average.png",
+    )
+
+    # Save both the heatmaps for each trigger normally and the heatmaps for each trigger minus the average
+    for trigger in triggers:
         channels, freqs, amplitudes = get_trigger_spectra(f, records, cmap, trigger)
-        output = plot_heatmap(records, channels, freqs, amplitudes, trigger)
-        print(f"Saved {output}")
+        record_number = records[trigger][0] # Each record ID is (record number, sequence number)
+
+        # Heatmap of the trigger
+        vmin, vmax = get_colour_limits(amplitudes)
+        save_heatmap(channels, freqs, amplitudes, norm=LogNorm(vmin=vmin, vmax=vmax), colours="inferno", label="RFFT Amplitude (ADC)", title=f"Waveform frequencies per channel. Trigger: {trigger}. Record number: {record_number}", filename=f"freq_heatmap_trigger_{trigger}.png")
+
+        # Heatmap of the trigger minus the average
+        # The difference can be negative so a normal log scale doesn't work. SymLogNorm is a log scale in both directions
+        # and linear close to 0. The limits come from the average so every trigger has the same colour scale.
+        save_heatmap(channels, freqs, amplitudes - average, norm=SymLogNorm(linthresh=avg_min, vmin=-avg_max, vmax=avg_max), colours="RdBu_r", label="Amplitude minus average (ADC)", title=f"Waveform frequencies minus average. Trigger: {trigger}. Record number: {record_number}", filename=f"freq_heatmap_trigger_{trigger}_minus_average.png")
 
 
 if __name__ == "__main__":
