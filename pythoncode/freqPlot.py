@@ -131,7 +131,7 @@ def main():
     print(f"Cutting every waveform to {n_ticks} ticks")
     channels, freqs, average = get_average_spectra(f, records, cmap, n_ticks)
     avg_min, avg_max = get_colour_limits(average)
-    save_heatmap(channels, freqs, average, norm=LogNorm(vmin=avg_min, vmax=avg_max), colours="inferno", label="Mean RFFT amplitude (ADC)", title=f"Average waveform frequencies per channel. Averaged across {len(triggers)} records.", filename="freq_heatmap_average.png")
+    save_heatmap(channels, freqs, average, norm=LogNorm(vmin=avg_min, vmax=avg_max), colours="inferno", label="Mean RFFT amplitude (ADC)", title=f"Average waveform frequencies per channel. Averaged across {len(records)} records.", filename="freq_heatmap_average.png")
     
 
     # Save both the heatmaps for each trigger normally and the heatmaps for each trigger minus the average
@@ -140,8 +140,8 @@ def main():
         record_number = records[trigger][0] # Each record ID is (record number, sequence number)
 
         
-        vmin, vmax = get_colour_limits(amplitudes)
         # Heatmap of the trigger
+        #vmin, vmax = get_colour_limits(amplitudes)
         #save_heatmap(channels, freqs, amplitudes, norm=LogNorm(vmin=vmin, vmax=vmax), colours="inferno", label="RFFT Amplitude (ADC)", title=f"Waveform frequencies per channel. Trigger: {trigger}. Record number: {record_number}", filename=f"freq_heatmap_trigger_{trigger}.png")
 
         # Heatmap of the trigger minus the average
