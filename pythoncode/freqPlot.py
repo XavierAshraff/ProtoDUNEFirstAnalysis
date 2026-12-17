@@ -19,6 +19,7 @@ from meanADC import setup, WIBEth_paths, channel_info
 
 FILENAME = "/unix/dune/asztuc/data/np02vd_raw_run045097_0014_df-s02-d0_dw_0_20260818T105201.hdf5.copied"
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "Figures" / "Freq Heatmaps"
+CHANNEL_OUTPUT_DIR = Path(__file__).resolve().parent.parent / "Figures" / "Channel Frequencies" # For the single channel plots
 TICK_SECONDS = 512e-9 # WIBEth sampling period (1.953 MHz sampling rate)
 TICKS_PER_FRAME = 64 # Each WIBEth frame holds 64 ticks
 
@@ -108,8 +109,6 @@ def plot_channel_spectra(f, records, cmap, n_ticks, channel, triggers):
     spectra = np.array([get_channel_spectrum(f, records, cmap, trigger, channel, n_ticks) for trigger in range(len(records))]) # Shape (trigger, frequency)
     average = spectra.mean(axis=0) # The average always uses every trigger
 
-    output_dir = OUTPUT_DIR / f"Channel {channel}"
-    output_dir.mkdir(parents=True, exist_ok=True)
 
     for trigger in triggers:
         record_number = records[trigger][0]
@@ -129,7 +128,7 @@ def plot_channel_spectra(f, records, cmap, n_ticks, channel, triggers):
         ax_diff.set_ylabel("Amplitude minus average (ADC)")
         ax_diff.set_xlabel("Frequency (kHz)")
 
-        output = output_dir / f"channel_{channel}_trigger_{trigger}.pdf"
+        output = CHANNEL_OUTPUT_DIR / f"channel_{channel}_trigger_{trigger}.pdf"
         fig.savefig(output)
         plt.close(fig)
         print(f"Saved {output}")
@@ -186,7 +185,7 @@ def main():
     # Save the heatmap of the average over all triggers
     channels, freqs, average = get_average_spectra(f, records, cmap, n_ticks)
     avg_min, avg_max = get_colour_limits(average)
-    save_heatmap(channels, freqs, average, norm=LogNorm(vmin=avg_min, vmax=avg_max), colours="inferno", label="Mean RFFT amplitude (ADC)", title=f"Average waveform frequencies per channel. Averaged across {len(records)} records.", filename="freq_heatmap_average.png")
+    #save_heatmap(channels, freqs, average, norm=LogNorm(vmin=avg_min, vmax=avg_max), colours="inferno", label="Mean RFFT amplitude (ADC)", title=f"Average waveform frequencies per channel. Averaged across {len(records)} records.", filename="freq_heatmap_average.png")
     
 
     # Save both the heatmaps for each trigger normally and the heatmaps for each trigger minus the average
@@ -202,7 +201,7 @@ def main():
         # Heatmap of the trigger minus the average
         # The difference can be negative so a normal log scale doesn't work. SymLogNorm is a log scale in both directions
         # and linear close to 0. The limits come from the average so every trigger has the same colour scale.
-        save_heatmap(channels, freqs, amplitudes - average, norm=SymLogNorm(linthresh=avg_min, vmin=-avg_max, vmax=avg_max), colours="RdBu_r", label="Amplitude minus average (ADC)", title=f"Waveform frequencies minus average. Trigger: {trigger}. Record number: {record_number}", filename=f"freq_heatmap_trigger_{trigger}_minus_average.png")
+        #save_heatmap(channels, freqs, amplitudes - average, norm=SymLogNorm(linthresh=avg_min, vmin=-avg_max, vmax=avg_max), colours="RdBu_r", label="Amplitude minus average (ADC)", title=f"Waveform frequencies minus average. Trigger: {trigger}. Record number: {record_number}", filename=f"freq_heatmap_trigger_{trigger}_minus_average.png")
 
 
 if __name__ == "__main__":
