@@ -13,18 +13,27 @@ from pathlib import Path
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm, SymLogNorm
-from rawdatautils.unpack.wibeth import np_array_adc
+from rawdatautils.unpack.wibeth import np_array_adc, get_n_frames
 
 from meanADC import setup, WIBEth_paths, channel_info
 
 FILENAME = "/unix/dune/asztuc/data/np02vd_raw_run045097_0014_df-s02-d0_dw_0_20260818T105201.hdf5.copied"
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "Figures" / "Freq Heatmaps"
 TICK_SECONDS = 512e-9 # WIBEth sampling period (1.953 MHz sampling rate)
+TICKS_PER_FRAME = 64 # Each WIBEth frame holds 64 ticks
 
 
-# Gets the rfft amplitude of every channel in one trigger
+# Gets the shortest waveform length (in ticks) across every fragment of every trigger.
+# Some triggers are one WIBEth frame (64 ticks) shorter than others, depending on where the 5 ms readout window lands relative
+# to the frames. Cutting every trigger to this length (from the end) gives them all the same frequency bins so they can be averaged.
+def get_min_ticks(f, records):
+    lengths = [get_n_frames(f.get_frag(p)) * TICKS_PER_FRAME for trigger in range(len(records)) for p in WIBEth_paths(f, records, trigger)]
+    return min(n for n in lengths if n > 0) # Ignore empty fragments, get_trigger_spectra skips them
+
+
+# Gets the rfft amplitude of every channel in one trigger, using only the first n_ticks ticks of each waveform
 # Returns the offline channel numbers, the frequencies in kHz, and amplitudes with shape (frequency, channel)
-def get_trigger_spectra(f, records, cmap, trigger):
+def get_trigger_spectra(f, records, cmap, trigger, n_ticks):
     channels = []
     waveforms = []
 
@@ -41,8 +50,8 @@ def get_trigger_spectra(f, records, cmap, trigger):
     if not waveforms:
         raise ValueError(f"No WIBEth data in trigger {trigger}")
 
-    # Fragments can differ slightly in length, so cut to the shortest to give every channel the same frequency bins
-    n_ticks = min(len(adc) for adc in waveforms)
+    if min(len(adc) for adc in waveforms) < n_ticks:
+        raise ValueError(f"Trigger {trigger} has a fragment shorter than {n_ticks} ticks")
 
     spectra = []
     for adc in waveforms:
@@ -62,12 +71,12 @@ def get_trigger_spectra(f, records, cmap, trigger):
 
 
 # Gets the mean amplitude over all triggers for every frequency and channel
-def get_average_spectra(f, records, cmap):
-    channels, freqs, total = get_trigger_spectra(f, records, cmap, 0) # We treat trigger 0 as the reference trigger to compare the others to, so we can check if they all have the same number of channels and waveform length.
+def get_average_spectra(f, records, cmap, n_ticks):
+    channels, freqs, total = get_trigger_spectra(f, records, cmap, 0, n_ticks) # We treat trigger 0 as the reference trigger to compare the others to, so we can check if they all have the same number of channels and waveform length.
 
     # For each trigger (other than 0) call get_trigger_spectra and then add them to the running total
     for trigger in range(1, len(records)):
-        trigger_channels, trigger_freqs, amplitudes = get_trigger_spectra(f, records, cmap, trigger)
+        trigger_channels, trigger_freqs, amplitudes = get_trigger_spectra(f, records, cmap, trigger, n_ticks)
         if not np.array_equal(trigger_channels, channels) or len(trigger_freqs) != len(freqs):
             raise ValueError(f"Trigger {trigger} has different channels or waveform length to trigger 0, so they can't be averaged")
         total += amplitudes
@@ -118,23 +127,22 @@ def main():
             sys.exit(f"Trigger {trigger} does not exist, choose from 0 to {len(records) - 1}")
 
     # Save the heatmap of the average over all triggers
-    channels, freqs, average = get_average_spectra(f, records, cmap)
+    n_ticks = get_min_ticks(f, records)
+    print(f"Cutting every waveform to {n_ticks} ticks")
+    channels, freqs, average = get_average_spectra(f, records, cmap, n_ticks)
     avg_min, avg_max = get_colour_limits(average)
-    save_heatmap(
-        channels, freqs, average,
-        norm=LogNorm(vmin=avg_min, vmax=avg_max), colours="inferno", label="Mean RFFT amplitude (ADC)",
-        title=f"Average waveform frequencies per channel. Averaged across {len(triggers)} records.",
-        filename="freq_heatmap_average.png",
-    )
+    save_heatmap(channels, freqs, average, norm=LogNorm(vmin=avg_min, vmax=avg_max), colours="inferno", label="Mean RFFT amplitude (ADC)", title=f"Average waveform frequencies per channel. Averaged across {len(triggers)} records.", filename="freq_heatmap_average.png")
+    
 
     # Save both the heatmaps for each trigger normally and the heatmaps for each trigger minus the average
     for trigger in triggers:
-        channels, freqs, amplitudes = get_trigger_spectra(f, records, cmap, trigger)
+        channels, freqs, amplitudes = get_trigger_spectra(f, records, cmap, trigger, n_ticks)
         record_number = records[trigger][0] # Each record ID is (record number, sequence number)
 
-        # Heatmap of the trigger
+        
         vmin, vmax = get_colour_limits(amplitudes)
-        save_heatmap(channels, freqs, amplitudes, norm=LogNorm(vmin=vmin, vmax=vmax), colours="inferno", label="RFFT Amplitude (ADC)", title=f"Waveform frequencies per channel. Trigger: {trigger}. Record number: {record_number}", filename=f"freq_heatmap_trigger_{trigger}.png")
+        # Heatmap of the trigger
+        #save_heatmap(channels, freqs, amplitudes, norm=LogNorm(vmin=vmin, vmax=vmax), colours="inferno", label="RFFT Amplitude (ADC)", title=f"Waveform frequencies per channel. Trigger: {trigger}. Record number: {record_number}", filename=f"freq_heatmap_trigger_{trigger}.png")
 
         # Heatmap of the trigger minus the average
         # The difference can be negative so a normal log scale doesn't work. SymLogNorm is a log scale in both directions
