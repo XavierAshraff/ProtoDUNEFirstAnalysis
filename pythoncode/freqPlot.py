@@ -84,6 +84,57 @@ def get_average_spectra(f, records, cmap, n_ticks):
     return channels, freqs, total / len(records)
 
 
+# Gets the rfft amplitude of a single offline channel in one trigger, done the same way as get_trigger_spectra
+# Only unpacks the fragment that contains the channel so it is much faster than get_trigger_spectra
+def get_channel_spectrum(f, records, cmap, trigger, channel, n_ticks):
+    for p in WIBEth_paths(f, records, trigger):
+        frag = f.get_frag(p)
+        if get_n_frames(frag) == 0:
+            continue
+        offline_channels, _ = channel_info(frag, cmap)
+        if channel in offline_channels:
+            adc = np_array_adc(frag)[:n_ticks, list(offline_channels).index(channel)].astype(float)
+            adc -= adc.mean() # Remove the pedestal
+            return np.abs(np.fft.rfft(adc)) * 2 / n_ticks
+    raise ValueError(f"Channel {channel} not found in trigger {trigger}")
+
+
+# Same idea as the heatmaps but for one channel. For each trigger it saves a figure with:
+#   top:    the trigger's spectrum with the average over all triggers on top
+#   bottom: the trigger minus the average
+# Saved as PDFs, which are vector graphics so you can zoom in as far as you want without them going blurry
+def plot_channel_spectra(f, records, cmap, n_ticks, channel, triggers):
+    freqs = np.fft.rfftfreq(n_ticks, d=TICK_SECONDS) / 1e3 # kHz
+    spectra = np.array([get_channel_spectrum(f, records, cmap, trigger, channel, n_ticks) for trigger in range(len(records))]) # Shape (trigger, frequency)
+    average = spectra.mean(axis=0) # The average always uses every trigger
+
+    output_dir = OUTPUT_DIR / f"Channel {channel}"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    for trigger in triggers:
+        record_number = records[trigger][0]
+        fig, (ax_spec, ax_diff) = plt.subplots(2, 1, sharex=True, figsize=(16, 9), layout="constrained")
+
+        # Top: the trigger and the average
+        ax_spec.plot(freqs, spectra[trigger], lw=0.5, label=f"Trigger {trigger}")
+        ax_spec.plot(freqs, average, lw=0.5, color="black", label=f"Average of {len(records)} triggers")
+        ax_spec.set_yscale("log")
+        ax_spec.set_ylabel("RFFT amplitude (ADC)")
+        ax_spec.legend()
+        ax_spec.set_title(f"Channel {channel}. Trigger: {trigger}. Record number: {record_number}")
+
+        # Bottom: the trigger minus the average
+        ax_diff.plot(freqs, spectra[trigger] - average, lw=0.5, color="tab:red")
+        ax_diff.axhline(0, color="black", lw=0.5)
+        ax_diff.set_ylabel("Amplitude minus average (ADC)")
+        ax_diff.set_xlabel("Frequency (kHz)")
+
+        output = output_dir / f"channel_{channel}_trigger_{trigger}.pdf"
+        fig.savefig(output)
+        plt.close(fig)
+        print(f"Saved {output}")
+
+
 # Sets colour limits to the 1% and 99.9% amplitudes to stop very noisy channels from skewing the colour scheme
 def get_colour_limits(amplitudes):
     return np.percentile(amplitudes[amplitudes > 0], [1, 99.9])
@@ -126,9 +177,13 @@ def main():
         if not 0 <= trigger < len(records):
             sys.exit(f"Trigger {trigger} does not exist, choose from 0 to {len(records) - 1}")
 
-    # Save the heatmap of the average over all triggers
     n_ticks = get_min_ticks(f, records)
     print(f"Cutting every waveform to {n_ticks} ticks")
+
+    # Plots of one channel's spectrum for each trigger compared to the average (comment out if you don't need them)
+    plot_channel_spectra(f, records, cmap, n_ticks, channel=2400, triggers=triggers)
+
+    # Save the heatmap of the average over all triggers
     channels, freqs, average = get_average_spectra(f, records, cmap, n_ticks)
     avg_min, avg_max = get_colour_limits(average)
     save_heatmap(channels, freqs, average, norm=LogNorm(vmin=avg_min, vmax=avg_max), colours="inferno", label="Mean RFFT amplitude (ADC)", title=f"Average waveform frequencies per channel. Averaged across {len(records)} records.", filename="freq_heatmap_average.png")
